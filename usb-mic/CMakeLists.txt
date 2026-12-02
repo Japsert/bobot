@@ -52,6 +52,7 @@ pico_generate_pio_header(usb-mic ${CMAKE_CURRENT_LIST_DIR}/usb-mic.pio)
 target_link_libraries(usb-mic
         pico_stdlib
         hardware_pio
+        hardware_dma
 )
 
 # Add the standard include files to the build
