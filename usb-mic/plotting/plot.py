@@ -1,13 +1,7 @@
 import matplotlib.pyplot as plt
+import numpy as np
 
-values = []
-with open('audio.raw') as f:
-    for line in f:
-        try:
-            line_values = line.split()
-            values += [int(line_value) for line_value in line_values]
-        except:
-            pass
+values = np.fromfile("audio.raw", dtype=np.int32)
 
 plt.plot(values)
 plt.xlabel('sample')

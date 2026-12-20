@@ -14,6 +14,8 @@
 #define BUF_HALF_SIZE_BYTES_SHIFT (BUF_HALF_NR_SAMPLES_SHIFT + 2)
 #define BUF_HALF_SIZE_BYTES (1 << BUF_HALF_SIZE_BYTES_SHIFT)
 
+#define GAIN (1 << 11)
+
 // TODO: remove volatile and replace by memcpy
 // Needs to be aligned for ring to work
 static volatile int32_t ping_buf[BUF_HALF_NR_SAMPLES] __attribute__((aligned(BUF_HALF_SIZE_BYTES)));
@@ -81,8 +83,10 @@ int32_t sign_extend(uint32_t value) {
 
 void print_buf_half(volatile int32_t *buf_half) {
    for (int i = 0; i < BUF_HALF_NR_SAMPLES; i++)
-      printf("%d ", sign_extend(buf_half[i]));
-   putchar('\n');
+      buf_half[i] = sign_extend(buf_half[i]) * GAIN;
+
+   fwrite(buf_half, sizeof(int32_t), BUF_HALF_NR_SAMPLES, stdout);
+   fflush(stdout);
 }
 
 void dma_isr() {
@@ -105,6 +109,7 @@ void dma_isr() {
 int main() {
    // Output to Mac over USB
    stdio_init_all();
+   stdio_set_translate_crlf(&stdio_usb, false);
    led_init();
 
    // Set up PIO state machine
