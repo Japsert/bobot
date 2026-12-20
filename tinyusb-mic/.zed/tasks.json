@@ -1,0 +1,79 @@
+// .zed/tasks.json — Pico build/flash/debug tasks for usb-mic (RP2040)
+// By Claude
+
+[
+  {
+    // First-time setup, or after changing CMakeLists.txt options
+    "label": "Pico: configure",
+    "command": "cmake -B build -G Ninja",
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "reveal": "always"
+  },
+  {
+    // Incremental build
+    "label": "Pico: build",
+    "command": "cmake --build build",
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "reveal": "always"
+  },
+  {
+    // Wipe the build directory and reconfigure from scratch
+    "label": "Pico: clean rebuild",
+    "command": "rm -rf build && cmake -B build -G Ninja && cmake --build build",
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "reveal": "always"
+  },
+  {
+    // Build, then flash over USB. -f reboots a running app into BOOTSEL
+    // (works because stdio USB is enabled); -x reboots into the new program
+    "label": "Pico: build + flash (USB)",
+    "command": "cmake --build build && picotool load -f -x build/usb-mic.uf2",
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "reveal": "never"
+  },
+  {
+    // Flash only, without rebuilding
+    "label": "Pico: flash (USB)",
+    "command": "picotool load -f -x build/usb-mic.uf2",
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "reveal": "always"
+  },
+  {
+    // Build, then flash over SWD with a debug probe (e.g. Picoprobe)
+    "label": "Pico: build + flash (SWD)",
+    "command": "cmake --build build && openocd -f interface/cmsis-dap.cfg -f target/rp2040.cfg -c 'adapter speed 5000' -c 'program build/usb-mic.elf verify reset exit'",
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "reveal": "always"
+  },
+  {
+    // Force the board into BOOTSEL mass-storage mode
+    "label": "Pico: reboot to BOOTSEL",
+    "command": "picotool reboot -f -u",
+    "reveal": "always"
+  },
+  {
+    // Serial console over USB CDC (exit screen with Ctrl-A, then K)
+    "label": "Pico: serial monitor",
+    "command": "screen /dev/tty.usbmodem* 115200",
+    "use_new_terminal": true,
+    "allow_concurrent_runs": true,
+    "reveal": "always"
+  },
+  {
+    // Debug server; leave running, then attach GDB from another task
+    "label": "Pico: OpenOCD server",
+    "command": "openocd -f interface/cmsis-dap.cfg -f target/rp2040.cfg -c 'adapter speed 5000'",
+    "use_new_terminal": true,
+    "allow_concurrent_runs": true,
+    "reveal": "always"
+  },
+  {
+    // Attach GDB to the running OpenOCD server, load the ELF and halt at reset
+    "label": "Pico: GDB attach",
+    "command": "arm-none-eabi-gdb build/usb-mic.elf -ex 'target extended-remote :3333' -ex 'load' -ex 'monitor reset init'",
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "use_new_terminal": true,
+    "allow_concurrent_runs": true,
+    "reveal": "always"
+  }
+]
