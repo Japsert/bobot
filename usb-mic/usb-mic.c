@@ -1,23 +1,6 @@
 #include "pico/stdlib.h" // dw
-#include <boards/pico.h>
 #include <hardware/dma.h>
-#include <hardware/gpio.h>
-#include <hardware/irq.h>
-#include <hardware/pio.h>
-#include <hardware/regs/intctrl.h>
-#include <hardware/structs/dma.h>
-#include <hardware/timer.h>
-#include <hardware/uart.h>
-#include <pico/platform/common.h>
-#include <pico/platform/compiler.h>
-#include <pico/stdio.h>
-#include <pico/stdlib.h>
-#include <pico/time.h>
-#include <pico/types.h>
-#include <stdbool.h>
-#include <stdint.h>
 #include <stdio.h>
-#include <string.h>
 
 // Assembled PIO program
 #include "usb-mic.pio.h"
@@ -26,77 +9,69 @@
 #define USBMIC_WS_PIN 28
 #define USBMIC_SCK_PIN 29
 
-#define BUF_NR_SAMPLES_SHIFT 13 // 8192 ≈ 0.5 s
-#define BUF_NR_SAMPLES (1 << BUF_NR_SAMPLES_SHIFT)
-#define BUF_HALF_NR_SAMPLES (BUF_NR_SAMPLES / 2)
-#define BUF_SIZE_BYTES_SHIFT (BUF_NR_SAMPLES_SHIFT + 2)
-#define BUF_SIZE_BYTES (1 << BUF_SIZE_BYTES_SHIFT)
+#define BUF_HALF_NR_SAMPLES_SHIFT 12 // 4096 ≈ 0.25 s, so total buffer 0.5 s
+#define BUF_HALF_NR_SAMPLES (1 << BUF_HALF_NR_SAMPLES_SHIFT)
+#define BUF_HALF_SIZE_BYTES_SHIFT (BUF_HALF_NR_SAMPLES_SHIFT + 2)
+#define BUF_HALF_SIZE_BYTES (1 << BUF_HALF_SIZE_BYTES_SHIFT)
 
-// Needs to be aligned (thanks channel_config_set_ring for not telling us)
-static volatile int32_t buf[BUF_NR_SAMPLES] __attribute__((aligned(BUF_SIZE_BYTES)));
-#define BUF_HALF_1 (buf)
-#define BUF_HALF_2 (buf + BUF_HALF_NR_SAMPLES)
-volatile int ctrl_chan;
-volatile int data_chan;
-volatile int dma_trigger_count = 0;
+// TODO: remove volatile and replace by memcpy
+// Needs to be aligned for ring to work
+static volatile int32_t ping_buf[BUF_HALF_NR_SAMPLES] __attribute__((aligned(BUF_HALF_SIZE_BYTES)));
+static volatile int32_t pong_buf[BUF_HALF_NR_SAMPLES] __attribute__((aligned(BUF_HALF_SIZE_BYTES)));
+volatile int ping_ch, pong_ch;
+volatile bool is_ping_buf_filled = false, is_pong_buf_filled = false;
 
 void led_init() {
    gpio_init(PICO_DEFAULT_LED_PIN);
    gpio_set_dir(PICO_DEFAULT_LED_PIN, GPIO_OUT);
 }
 
-void data_isr();
+void led_alarm() { gpio_put(PICO_DEFAULT_LED_PIN, true); }
+
+void dma_isr();
 
 // Set up ping-pong DMA.
 // The control channel configures the data channel's write pointer,
 // and moves it from one buffer to the other once it finishes.
 // Every time a buffer half is done, we process it.
 void dma_init(PIO pio, uint sm) {
-   ctrl_chan = dma_claim_unused_channel(true);
-   data_chan = dma_claim_unused_channel(true);
+   ping_ch = dma_claim_unused_channel(true);
+   pong_ch = dma_claim_unused_channel(true);
    dma_channel_config c;
+   const volatile void *sm_rx_fifo = &pio->rxf[sm];
 
-   // Buffer halves
-   static const struct {
-      volatile int32_t *write_addr;
-      uint32_t transfer_count;
-   } control_channel_buffers[] = {{BUF_HALF_1, BUF_HALF_NR_SAMPLES},
-                                  {BUF_HALF_2, BUF_HALF_NR_SAMPLES}};
-
-   // Control channel
-   c = dma_channel_get_default_config(ctrl_chan);
-   channel_config_set_transfer_data_size(&c, DMA_SIZE_32);
-   channel_config_set_read_increment(&c, true);  // Loop over buffer array
-   channel_config_set_ring(&c, false, 4);        // Read: 1 << 4 = 16 bytes = size of buffer array
-   channel_config_set_write_increment(&c, true); // We write to two registers, so we need increment
-   channel_config_set_ring(&c, true, 3);         // Write: 1 << 3 = 8 bytes = two registers
-   // We use alias 1 to set the data channel's write address and length, then trigger it.
-   //           +0x0        +0x4          +0x8          +0xC (Trigger)
-   // Alias 1:  CTRL        READ_ADDR     WRITE_ADDR    TRANS_COUNT
-   io_rw_32 *data_chan_config_alias_ptr = &dma_hw->ch[data_chan].al1_write_addr;
-   dma_channel_configure(data_chan, &c,
-                         data_chan_config_alias_ptr,  // Initial write address
-                         &control_channel_buffers[0], // Initial read address
-                         2,                           // The number of transfers (2 * 32 bits)
-                         false                        // Don't start yet
-   );
-
-   // Data channel
-   dma_channel_set_irq0_enabled(data_chan, true);  // Enable interrupts
-   irq_set_exclusive_handler(DMA_IRQ_0, data_isr); // On interrupt, call data_isr
-   irq_set_enabled(DMA_IRQ_0, true);
-   c = dma_channel_get_default_config(data_chan);
+   // Configure ping channel
+   c = dma_channel_get_default_config(ping_ch);
    channel_config_set_transfer_data_size(&c, DMA_SIZE_32);
    channel_config_set_write_increment(&c, true);
+   channel_config_set_ring(&c, true, BUF_HALF_SIZE_BYTES_SHIFT); // Wrap at end of buffer half
    channel_config_set_read_increment(&c, false);
    channel_config_set_dreq(&c, pio_get_dreq(pio, sm, false)); // Match frequency to incoming data
-   channel_config_set_chain_to(&c, ctrl_chan);                // Switch to control channel when done
-   dma_channel_configure(data_chan, &c,
-                         NULL,           // Initial write pointer will be set by the control channel
-                         &pio->rxf[sm],  // Read pointer
-                         BUF_NR_SAMPLES, // Number of transfers
-                         true            // Start immediately. Everything is automatic from here
+   channel_config_set_chain_to(&c, pong_ch);                  // Switch to other half automatically
+   dma_channel_set_irq0_enabled(ping_ch, true);  // Trigger interrupt once buffer half filled
+   dma_channel_configure(ping_ch, &c, &ping_buf, // Initial write address
+                         sm_rx_fifo,             // Read address
+                         BUF_HALF_NR_SAMPLES,    // Number of transfers
+                         false                   // Don't start yet
    );
+
+   // Configure pong channel (very similar to ping)
+   c = dma_channel_get_default_config(pong_ch);
+   channel_config_set_transfer_data_size(&c, DMA_SIZE_32);
+   channel_config_set_write_increment(&c, true);
+   channel_config_set_ring(&c, true, BUF_HALF_SIZE_BYTES_SHIFT);
+   channel_config_set_read_increment(&c, false);
+   channel_config_set_dreq(&c, pio_get_dreq(pio, sm, false));
+   channel_config_set_chain_to(&c, ping_ch);
+   dma_channel_set_irq0_enabled(pong_ch, true);
+   dma_channel_configure(pong_ch, &c, &pong_buf, sm_rx_fifo, BUF_HALF_NR_SAMPLES, false);
+
+   // Register interrupt handler and enable interrupts
+   irq_set_exclusive_handler(DMA_IRQ_0, dma_isr);
+   irq_set_enabled(DMA_IRQ_0, true);
+
+   // Start first channel, which triggers the ping-pong chain
+   dma_start_channel_mask(1 << ping_ch);
 }
 
 int32_t sign_extend(uint32_t value) {
@@ -104,16 +79,31 @@ int32_t sign_extend(uint32_t value) {
    return (int32_t)((value & 0x00ffffff) ^ sign) - (int32_t)sign;
 }
 
-void data_isr() {
-   // dma_hw->ints0 = 1u << data_chan; // clear interrupt — TODO: needed?
+void print_buf_half(volatile int32_t *buf_half) {
+   for (int i = 0; i < BUF_HALF_NR_SAMPLES; i++)
+      printf("%d ", sign_extend(buf_half[i]));
+   putchar('\n');
+}
 
-   
+void dma_isr() {
+   if (dma_channel_get_irq0_status(ping_ch)) {
+      dma_channel_acknowledge_irq0(ping_ch);
+      // Once ping is done, pong should have been emptied (printed) already.
+      if (is_pong_buf_filled)
+         led_alarm();
+      is_ping_buf_filled = true;
+   }
 
-   dma_trigger_count++;
+   if (dma_channel_get_irq0_status(pong_ch)) {
+      dma_channel_acknowledge_irq0(pong_ch);
+      if (is_ping_buf_filled) // Same for pong
+         led_alarm();
+      is_pong_buf_filled = true;
+   }
 }
 
 int main() {
-   // Output to Mac over UART
+   // Output to Mac over USB
    stdio_init_all();
    led_init();
 
@@ -131,7 +121,14 @@ int main() {
 
    // Main loop
    while (true) {
-      
+      if (is_ping_buf_filled) {
+         print_buf_half(ping_buf);
+         is_ping_buf_filled = false;
+      }
+      if (is_pong_buf_filled) {
+         print_buf_half(pong_buf);
+         is_pong_buf_filled = false;
+      }
    }
 
    // Free and unload

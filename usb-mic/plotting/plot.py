@@ -1,7 +1,7 @@
 import matplotlib.pyplot as plt
 
 values = []
-with open('data.txt') as f:
+with open('audio.raw') as f:
     for line in f:
         try:
             line_values = line.split()

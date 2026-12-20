@@ -61,7 +61,7 @@ static inline void usbmic_program_init(PIO pio, uint sm, uint offset, uint sd_pi
     sm_config_set_in_shift(&c, false, true, 24); // shift ISR to left, enable autopush at 24 bits
     sm_config_set_set_pins(&c, ws_pin, 1);
     sm_config_set_sideset_pins(&c, sck_pin);
-    // TODO: join FIFOs? `sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_RX);`
+    sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_RX); // extend fifo (4->8) for free
 
     pio_gpio_init(pio, sd_pin);
     pio_gpio_init(pio, ws_pin);
