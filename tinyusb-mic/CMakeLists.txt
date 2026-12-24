@@ -25,6 +25,7 @@ pico_sdk_init()
 add_executable(tinyusb-mic
     tinyusb-mic.c
     usb_descriptors.c
+    usb.c
 )
 
 # Program metadata embedded in the binary (visible to picotool info)
