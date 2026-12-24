@@ -4,9 +4,9 @@
 #ifndef _TUSB_CONFIG_H_
 #define _TUSB_CONFIG_H_
 
-//--------------------------------------------------------------------+
-// Board Specific Configuration
-//--------------------------------------------------------------------+
+// ————————————————————————————————————————————————————————————————————
+//  Board-specific config
+// ————————————————————————————————————————————————————————————————————
 
 // Sets the USB port on the device, the RP2040 has only one. Used by main.c.
 #ifndef BOARD_TUD_RHPORT
@@ -18,9 +18,9 @@
 #define BOARD_TUD_MAX_SPEED OPT_MODE_DEFAULT_SPEED
 #endif
 
-//--------------------------------------------------------------------
-// COMMON CONFIGURATION
-//--------------------------------------------------------------------
+// ————————————————————————————————————————————————————————————————————
+//  Common config
+// ————————————————————————————————————————————————————————————————————
 
 // Sets Device mode (not Host)
 #define CFG_TUD_ENABLED 1
@@ -28,9 +28,9 @@
 // Same as USB speed above
 #define CFG_TUD_MAX_SPEED BOARD_TUD_MAX_SPEED
 
-//--------------------------------------------------------------------
-// DEVICE CONFIGURATION
-//--------------------------------------------------------------------
+// ————————————————————————————————————————————————————————————————————
+//  Device config
+// ————————————————————————————————————————————————————————————————————
 
 // Control channel size, keep at default. Read by descriptor.
 #ifndef CFG_TUD_ENDPOINT0_SIZE
@@ -40,10 +40,10 @@
 // Device class: Audio (not CDC, MSC, HID, MIDI or Vendor)
 #define CFG_TUD_AUDIO 1
 
-//--------------------------------------------------------------------
-// AUDIO CLASS DRIVER CONFIGURATION
-// These are read in tinyusb/src/class/audio/audio_device.h.
-//--------------------------------------------------------------------
+// ————————————————————————————————————————————————————————————————————
+//  Audio class driver config
+//  These are read in tinyusb/src/class/audio/audio_device.h.
+// ————————————————————————————————————————————————————————————————————
 
 #define CFG_TUD_AUDIO_FUNC_1_SAMPLE_RATE 16000 // Sample rate: 16kHz
 
