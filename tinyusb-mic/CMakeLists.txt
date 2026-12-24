@@ -22,7 +22,10 @@ project(tinyusb-mic C CXX ASM)
 pico_sdk_init()
 
 # Define the executable and its sources
-add_executable(tinyusb-mic tinyusb-mic.c)
+add_executable(tinyusb-mic
+    tinyusb-mic.c
+    usb_descriptors.c
+)
 
 # Program metadata embedded in the binary (visible to picotool info)
 pico_set_program_name(tinyusb-mic "tinyusb-mic")
