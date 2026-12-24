@@ -31,8 +31,8 @@ add_executable(tinyusb-mic
 pico_set_program_name(tinyusb-mic "tinyusb-mic")
 pico_set_program_version(tinyusb-mic "0.1")
 
-# Stdio routing: UART disabled, USB CDC enabled
-pico_enable_stdio_uart(tinyusb-mic 0)
+# Stdio routing: UART enabled, USB CDC disabled
+pico_enable_stdio_uart(tinyusb-mic 1)
 pico_enable_stdio_usb(tinyusb-mic 0)
 
 # Link against the SDK libraries this project uses

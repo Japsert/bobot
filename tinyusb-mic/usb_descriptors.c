@@ -50,6 +50,15 @@ enum {
    ITF_NUM_TOTAL
 };
 
+// String descriptor indices, here so we can use them for the configuration descriptor
+enum {
+   STRID_LANGID = 0,
+   STRID_MANUFACTURER,
+   STRID_PRODUCT,
+   STRID_SERIAL,
+   STRID_INTERFACE,
+};
+
 #define CONFIG_TOTAL_LEN (TUD_CONFIG_DESC_LEN + TUD_AUDIO_MIC_ONE_CH_DESC_LEN)
 
 #define EPNUM_AUDIO 0x01 // Audio goes over endpoint number 1 (data channel)
@@ -57,7 +66,7 @@ enum {
 uint8_t const configuration_descriptor[] = {
     TUD_CONFIG_DESCRIPTOR(1,                // Config number
                           ITF_NUM_TOTAL,    // Interface count
-                          0,                // Name: unspecified
+                          0,                // Name: unspecified, we only have one
                           CONFIG_TOTAL_LEN, // Total length
                           0x00,             // No extra attributes (remote wake-up)
                           100),             // Maximum current drawn (mA)
@@ -65,7 +74,7 @@ uint8_t const configuration_descriptor[] = {
     // Use tinyusb's single channel microphone template
     TUD_AUDIO_MIC_ONE_CH_DESCRIPTOR(
         ITF_NUM_AUDIO_CONTROL,                          // Interface number: control channel
-        4,                                              // Name: string index 4 ("UAC2")
+        STRID_INTERFACE,                                // Name: audio interface name
         CFG_TUD_AUDIO_FUNC_1_N_BYTES_PER_SAMPLE_TX,     // Number of bytes per sample
         CFG_TUD_AUDIO_FUNC_1_N_BYTES_PER_SAMPLE_TX * 8, // Number of bits used per sample
         0x80 | EPNUM_AUDIO,                             // Direction: device to host over endpoint 1
@@ -83,20 +92,13 @@ uint8_t const *tud_descriptor_configuration_cb(uint8_t index) {
 //  String descriptors
 // ————————————————————————————————————————————————————————————————————
 
-// String descriptor indices
-enum {
-   STRID_LANGID = 0,
-   STRID_MANUFACTURER,
-   STRID_PRODUCT,
-   STRID_SERIAL,
-};
-
+// Array of indices was moved to configuration descriptor
 char const *string_descriptor_array[] = {
     (const char[]){0x09, 0x04}, // 0: Supported language: English (0x0409)
     "Jasper",                   // 1: Manufacturer
     "bobot",                    // 2: Product
-    NULL,                       // 3: Serials will use unique ID if possible ?
-    "UAC2",                     // 4: Audio Interface ?
+    NULL,                       // 3: Serial ID is retrieved from board
+    "bobot",                    // 4: Audio interface name, same as product
 };
 
 static uint16_t string_descriptor[32 + 1];
