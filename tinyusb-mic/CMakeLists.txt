@@ -1,4 +1,4 @@
-# CMakeLists.txt for usb-mic (Raspberry Pi Pico)
+# CMakeLists.txt for tinyusb-mic (Raspberry Pi Pico)
 # Editor-agnostic: works from the command line and with Zed + clangd.
 # Comments by Claude
 
@@ -16,36 +16,34 @@ set(PICO_BOARD pico CACHE STRING "Board type")
 # Must come before project().
 include(pico_sdk_import.cmake)
 
-project(usb-mic C CXX ASM)
+project(tinyusb-mic C CXX ASM)
 
 # Initialize the Pico SDK
 pico_sdk_init()
 
 # Define the executable and its sources
-add_executable(usb-mic usb-mic.c)
+add_executable(tinyusb-mic tinyusb-mic.c)
 
 # Program metadata embedded in the binary (visible to picotool info)
-pico_set_program_name(usb-mic "usb-mic")
-pico_set_program_version(usb-mic "0.1")
+pico_set_program_name(tinyusb-mic "tinyusb-mic")
+pico_set_program_version(tinyusb-mic "0.1")
 
 # Stdio routing: UART disabled, USB CDC enabled
-pico_enable_stdio_uart(usb-mic 0)
-pico_enable_stdio_usb(usb-mic 1)
-
-# Compile the PIO program into a C header (usb-mic.pio.h) in the build directory
-pico_generate_pio_header(usb-mic ${CMAKE_CURRENT_LIST_DIR}/usb-mic.pio)
+pico_enable_stdio_uart(tinyusb-mic 0)
+pico_enable_stdio_usb(tinyusb-mic 0)
 
 # Link against the SDK libraries this project uses
-target_link_libraries(usb-mic
+target_link_libraries(tinyusb-mic
     pico_stdlib
-    hardware_pio
-    hardware_dma
+    tinyusb_device
+    tinyusb_board
 )
 
 # Make headers in the project root visible to the compiler
-target_include_directories(usb-mic PRIVATE
+target_include_directories(tinyusb-mic PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}
+    ${PICO_SDK_PATH}/lib/tinyusb/src
 )
 
 # Generate .uf2, .bin, .hex and .map alongside the .elf
-pico_add_extra_outputs(usb-mic)
+pico_add_extra_outputs(tinyusb-mic)

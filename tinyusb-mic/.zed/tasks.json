@@ -1,4 +1,4 @@
-// .zed/tasks.json — Pico build/flash/debug tasks for usb-mic (RP2040)
+// .zed/tasks.json — Pico build/flash/debug tasks for tinyusb-mic (RP2040)
 // By Claude
 
 [
@@ -27,21 +27,21 @@
     // Build, then flash over USB. -f reboots a running app into BOOTSEL
     // (works because stdio USB is enabled); -x reboots into the new program
     "label": "Pico: build + flash (USB)",
-    "command": "cmake --build build && picotool load -f -x build/usb-mic.uf2",
+    "command": "cmake --build build && picotool load -f -x build/tinyusb-mic.uf2",
     "cwd": "$ZED_WORKTREE_ROOT",
     "reveal": "always"
   },
   {
     // Flash only, without rebuilding
     "label": "Pico: flash (USB)",
-    "command": "picotool load -f -x build/usb-mic.uf2",
+    "command": "picotool load -f -x build/tinyusb-mic.uf2",
     "cwd": "$ZED_WORKTREE_ROOT",
     "reveal": "always"
   },
   {
     // Build, then flash over SWD with a debug probe (e.g. Picoprobe)
     "label": "Pico: build + flash (SWD)",
-    "command": "cmake --build build && openocd -f interface/cmsis-dap.cfg -f target/rp2040.cfg -c 'adapter speed 5000' -c 'program build/usb-mic.elf verify reset exit'",
+    "command": "cmake --build build && openocd -f interface/cmsis-dap.cfg -f target/rp2040.cfg -c 'adapter speed 5000' -c 'program build/tinyusb-mic.elf verify reset exit'",
     "cwd": "$ZED_WORKTREE_ROOT",
     "reveal": "always"
   },
@@ -70,7 +70,7 @@
   {
     // Attach GDB to the running OpenOCD server, load the ELF and halt at reset
     "label": "Pico: GDB attach",
-    "command": "arm-none-eabi-gdb build/usb-mic.elf -ex 'target extended-remote :3333' -ex 'load' -ex 'monitor reset init'",
+    "command": "arm-none-eabi-gdb build/tinyusb-mic.elf -ex 'target extended-remote :3333' -ex 'load' -ex 'monitor reset init'",
     "cwd": "$ZED_WORKTREE_ROOT",
     "use_new_terminal": true,
     "allow_concurrent_runs": true,
