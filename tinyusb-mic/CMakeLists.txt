@@ -4,7 +4,8 @@
 
 cmake_minimum_required(VERSION 3.13)
 
-# Language standards, and export compile_commands.json so clangd can index the project
+# Language standards, and export compile_commands.json
+# so clangd can index the project
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
@@ -26,6 +27,9 @@ add_executable(tinyusb-mic
     tinyusb-mic.c
     usb_descriptors.c
     usb.c
+    led.c
+    dma.c
+    pio.c
 )
 
 # Program metadata embedded in the binary (visible to picotool info)
@@ -36,9 +40,14 @@ pico_set_program_version(tinyusb-mic "0.1")
 pico_enable_stdio_uart(tinyusb-mic 1)
 pico_enable_stdio_usb(tinyusb-mic 0)
 
+# Compile the PIO program into a header in the build directory
+pico_generate_pio_header(tinyusb-mic ${CMAKE_CURRENT_LIST_DIR}/tinyusb-mic.pio)
+
 # Link against the SDK libraries this project uses
 target_link_libraries(tinyusb-mic
     pico_stdlib
+    hardware_pio
+    hardware_dma
     tinyusb_device
     tinyusb_board
 )

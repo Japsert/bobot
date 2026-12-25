@@ -1,7 +1,7 @@
 #include "usb.h"
-#include "tusb.h"
 #include "hardware/structs/usb.h"
 #include "hardware/structs/usb_dpram.h"
+#include "tusb.h"
 
 #define BUF_NR_SAMPLES (16)
 static const int16_t buf[16] = {0, 3135,  5793,  7568,  8192,  7568,  5793,  3135,
@@ -24,6 +24,10 @@ void usb_init() {
        .speed = TUSB_SPEED_AUTO,
    };
    tusb_init(BOARD_TUD_RHPORT, &device_init);
+}
+
+void usb_tud_task() {
+   tud_task();
 }
 
 // Handle host SET requests
