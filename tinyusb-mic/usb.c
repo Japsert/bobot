@@ -17,6 +17,7 @@ enum Entity {
    FEATURE = 2,
    CLOCK_SOURCE = 4,
 };
+bool is_streaming = false;
 
 void usb_init() {
    tusb_rhport_init_t device_init = {
@@ -156,21 +157,18 @@ bool tud_audio_get_req_entity_cb(uint8_t rhport, tusb_control_request_t const *p
    return false;
 }
 
-// Called when the host requests a new audio packet
-bool tud_audio_tx_done_pre_load_cb(uint8_t rhport, uint8_t itf, uint8_t ep_in,
-                                   uint8_t cur_alt_setting) {
-   tud_audio_write((uint8_t *)buf, sizeof(buf));
-   // static uint16_t count = 0;
-   // int16_t frame[16];
-   // for (int i = 0; i < 16; i++)
-   //    frame[i] = (int16_t)count++;
-   // tud_audio_write((uint8_t *)frame, sizeof(frame));
+// Handle host SET requests on the interface
+bool tud_audio_set_itf_cb(uint8_t rhport, const tusb_control_request_t *p_request) {
+   uint8_t alt = TU_U16_LOW(p_request->wValue);
+   is_streaming = alt != 0;
    return true;
 }
 
 // TinyUSB 0.18.0 (which comes with the Pico SDK) doesn't close the audio endpoint when the host
 // stops streaming, which leads to the board hanging on Linux. MacOS reopens the stream differently,
 // so no problems there.
+// Written by Claude
+// Handle host closing endpoint by switching back to alt 0
 bool tud_audio_set_itf_close_EP_cb(uint8_t rhport, tusb_control_request_t const *p_request) {
    const uint32_t ep1_in = USB_EP_ABORT_EP1_IN_BITS; // endpoint 0x81
 
@@ -180,5 +178,14 @@ bool tud_audio_set_itf_close_EP_cb(uint8_t rhport, tusb_control_request_t const 
    usb_dpram->ep_buf_ctrl[1].in = 0; // remove the queued packet
    usb_hw->abort_done = ep1_in;      // writing 1 clears the flag
    hw_clear_bits(&usb_hw->abort, ep1_in);
+
+   is_streaming = false;
+   return true;
+}
+
+// Called when the host requests a new audio packet
+// TODO: can remove?
+bool tud_audio_tx_done_pre_load_cb(uint8_t rhport, uint8_t itf, uint8_t ep_in,
+                                   uint8_t cur_alt_setting) {
    return true;
 }

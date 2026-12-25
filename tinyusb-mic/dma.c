@@ -1,10 +1,11 @@
 #include "dma.h"
 #include "led.h"
+#include "tusb.h"
+#include "usb.h"
 #include <hardware/dma.h>
 #include <hardware/pio.h>
-#include <stdio.h>
 
-#define BUF_NR_SAMPLES_SHIFT 11 // 2048 ≈ 0.125 s, so total buffer 0.25 s
+#define BUF_NR_SAMPLES_SHIFT 4 // 16 = 1 ms
 #define BUF_NR_SAMPLES (1 << BUF_NR_SAMPLES_SHIFT)
 #define RECV_BUF_SIZE_BYTES_SHIFT (BUF_NR_SAMPLES_SHIFT + 2) // 4 bytes per sample
 #define RECV_BUF_SIZE_BYTES (1 << RECV_BUF_SIZE_BYTES_SHIFT)
@@ -17,14 +18,14 @@
 // Needs to be aligned for ring to work
 static volatile int32_t ping_recv_buf[BUF_NR_SAMPLES] __attribute__((aligned(RECV_BUF_SIZE_BYTES)));
 static volatile int32_t pong_recv_buf[BUF_NR_SAMPLES] __attribute__((aligned(RECV_BUF_SIZE_BYTES)));
-static volatile int16_t ping_send_buf[BUF_NR_SAMPLES];
-static volatile int16_t pong_send_buf[BUF_NR_SAMPLES];
+static int16_t ping_send_buf[BUF_NR_SAMPLES];
+static int16_t pong_send_buf[BUF_NR_SAMPLES];
 volatile int ping_ch, pong_ch;
 volatile bool is_ping_buf_filled = false, is_pong_buf_filled = false;
 
 void dma_isr();
-void process_buf(volatile int32_t *recv_buf, volatile int16_t *send_buf);
-void send_buf(volatile int16_t *buf);
+void process_buf(volatile int32_t *recv_buf, int16_t *send_buf);
+void send_buf(int16_t *buf);
 
 // Set up ping-pong DMA.
 // The control channel configures the data channel's write pointer,
@@ -73,12 +74,14 @@ void dma_init(PIO pio, uint sm) {
 void dma_task() {
    if (is_ping_buf_filled) {
       process_buf(ping_recv_buf, ping_send_buf);
-      // send_buf(ping_send_buf); // TODO: don't send for now
+      if (is_streaming)
+         send_buf(ping_send_buf);
       is_ping_buf_filled = false;
    }
    if (is_pong_buf_filled) {
       process_buf(pong_recv_buf, pong_send_buf);
-      // send_buf(pong_send_buf);
+      if (is_streaming)
+         send_buf(pong_send_buf);
       is_pong_buf_filled = false;
    }
 }
@@ -88,14 +91,14 @@ void dma_isr() {
       dma_channel_acknowledge_irq0(ping_ch);
       // Once ping is done, pong should have been emptied (printed) already.
       if (is_pong_buf_filled)
-         led_alarm();
+         led_alarm(100);
       is_ping_buf_filled = true;
    }
 
    if (dma_channel_get_irq0_status(pong_ch)) {
       dma_channel_acknowledge_irq0(pong_ch);
       if (is_ping_buf_filled) // Same for pong
-         led_alarm();
+         led_alarm(100);
       is_pong_buf_filled = true;
    }
 }
@@ -109,7 +112,7 @@ int32_t clamp(int32_t value, int16_t min, int16_t max) {
    return MIN(MAX(value, min), max);
 }
 
-void process_buf(volatile int32_t *recv_buf, volatile int16_t *send_buf) {
+void process_buf(volatile int32_t *recv_buf, int16_t *send_buf) {
    for (int i = 0; i < BUF_NR_SAMPLES; i++) {
       int32_t sample = recv_buf[i];
       sample = sign_extend(sample);                 // Sign extend 24 bit sample to 32 bits
@@ -120,7 +123,8 @@ void process_buf(volatile int32_t *recv_buf, volatile int16_t *send_buf) {
    }
 }
 
-void send_buf(volatile int16_t *buf) {
-   fwrite(buf, sizeof(int16_t), BUF_NR_SAMPLES, stdout);
-   fflush(stdout);
+void send_buf(int16_t *buf) {
+   if (tu_fifo_remaining(tud_audio_get_ep_in_ff()) < SEND_BUF_SIZE_BYTES)
+      led_alarm(300);
+   tud_audio_write(buf, SEND_BUF_SIZE_BYTES);
 }
